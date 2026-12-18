@@ -10,7 +10,8 @@ when interpreting a ✦ AI row (see `gtd_remarkable.apply.ai_intent`).
 A top-level `projects` key carries one entry per active project page (name,
 goal, whether it is starred, status lines, whether it is stalled, and every item with its handle and
 the view it is surfaced in), from which `remarkable-gtd` renders the
-read-only projects summary page and one page per project.
+projects summary page (where a project can be finished, starred or handed to
+the agent) and one page per project.
 """
 from __future__ import annotations
 

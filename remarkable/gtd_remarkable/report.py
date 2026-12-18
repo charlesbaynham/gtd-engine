@@ -34,6 +34,10 @@ class SheetResult:
     archived: bool = False
 
 
+# A project's own rows: on its page (P01-PJ) and on the projects summary (P01-SM).
+_PROJECT_ROWS = ("-PJ", "-SM")
+
+
 def sheet_counts(decisions: dict, base: dict | None = None) -> dict:
     """The scanner's `summarize()` counts plus the two only this side names:
     rows whose NEW box was ticked, ticks on project-page items, and
@@ -44,9 +48,11 @@ def sheet_counts(decisions: dict, base: dict | None = None) -> dict:
     counts["new_projects"] = sum(1 for _p, t in tasks if t.get("new_project"))
     counts["project_ticks"] = sum(
         1 for p, t in tasks
-        if p.get("bucket") == "project" and t.get("action") == "done" and not t.get("id", "").endswith("-PJ")
+        if p.get("bucket") == "project" and t.get("action") == "done" and not t.get("id", "").endswith(_PROJECT_ROWS)
     )
-    counts["projects_finished"] = sum(1 for _p, t in tasks if t.get("id", "").endswith("-PJ") and t.get("action") == "done")
+    counts["projects_finished"] = len({
+        t["id"][:-3] for _p, t in tasks if t.get("id", "").endswith(_PROJECT_ROWS) and t.get("action") == "done"
+    })
     return counts
 
 

@@ -11,7 +11,7 @@ dependencies = [
 [project.optional-dependencies]
 # The device / vision half. Installed from GitHub in CI; not needed to run
 # the vault-side tests.
-device = ["remarkable-gtd @ git+https://github.com/charlesbaynham/remarkable-gtd@708927bdd1aa8a176edd9ed52648b3d102857fda"]
+device = ["remarkable-gtd @ git+https://github.com/charlesbaynham/remarkable-gtd@60618b0685223c37b66dca524795903b08f82851"]
 test = ["pytest>=7", "pyyaml>=6"]
 
 [project.scripts]

@@ -1014,14 +1014,15 @@ def apply_decisions(vault: Vault, today: date, decisions: dict, tasks_doc: dict 
     pages = decisions.get("pages")
     if pages is None:
         pages = [decisions]
-    # A project row can rename or archive its project; every other row of
-    # the sheet (its own steps included) is addressed by the name the sheet
-    # was printed with, so the project rows run once all of those have.
+    # A project row (``P01-PJ`` on its page, ``P01-SM`` on the summary) can
+    # rename or archive its project; every other row of the sheet (its own
+    # steps included) is addressed by the name the sheet was printed with,
+    # so the project rows run once all of those have.
     project_rows: list[tuple[dict, dict]] = []
     for page in pages:
         page_key = page.get("page_key", page.get("header_qr", "?"))
         if page.get("skipped"):
-            continue  # a read-only page (the projects summary): nothing to scan
+            continue  # a read-only page (the projects summary, on older sheets)
         if "error" in page:
             report.warnings.append(f"{page_key}: page not scanned — {page['error']}")
             continue
@@ -1043,9 +1044,49 @@ def apply_decisions(vault: Vault, today: date, decisions: dict, tasks_doc: dict 
                 continue
             apply_task(vault, today, decision, task, report)
         apply_captures(vault, today, page.get("captures", []), page_key, report)
-    for decision, task in project_rows:
+    for decision, task in _merge_project_rows(project_rows, report):
         apply_task(vault, today, decision, task, report)
     return report
+
+
+def _merge_project_rows(rows: list[tuple[dict, dict]], report: ApplyReport) -> list[tuple[dict, dict]]:
+    """One deterministic write per project, from its summary row and its page.
+
+    A project has two rows on the sheet: ``P01-SM`` on the projects summary
+    (✓ Finish, ★, ✦ AI) and ``P01-PJ`` on its own page (the same, plus
+    RENAME TO / NEW GOAL). Ticked on both, they ask for the same thing, so
+    their non-AI readings merge into one: finished if either says so, the
+    star flipped if either says so (it is set to the opposite of what was
+    printed, so once is the same as twice), the page row's slots. Otherwise
+    the second ✓ Finish would try to archive a project the first had already
+    moved. ✦ AI rows stay as they are: the agent is that row's only writer.
+    """
+    out: list[tuple[dict, dict]] = []
+    first: dict[str, int] = {}
+    for decision, task in rows:
+        proj = (task.get("proj") or task.get("act") or "").strip()
+        if ai_requested(decision) or not proj or proj not in first:
+            if proj and not ai_requested(decision):
+                first[proj] = len(out)
+            out.append((decision, task))
+            continue
+        i = first[proj]
+        kept, kept_task = out[i]
+        merged = dict(kept)
+        merged["id"] = f"{kept.get('id', '?')}+{decision.get('id', '?')}"
+        actions = {kept.get("action", "none"), decision.get("action", "none")} - {"none"}
+        merged["action"] = "done" if "done" in actions else (actions.pop() if actions else "none")
+        merged["star"] = bool(kept.get("star")) or bool(decision.get("star"))
+        fields = {**(decision.get("fields") or {}), **(kept.get("fields") or {})}
+        if fields:
+            merged["fields"] = fields
+        out[i] = (merged, kept_task)
+        if decision.get("action", "none") != "none" or decision.get("star") or decision.get("fields"):
+            report.notes.append(
+                f"{kept.get('id', '?')} and {decision.get('id', '?')}: project {proj!r} marked on both its "
+                "summary row and its own page — applied once"
+            )
+    return out
 
 
 # --- reference notes -------------------------------------------------------------
