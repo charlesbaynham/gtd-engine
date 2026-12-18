@@ -102,7 +102,7 @@ It records that and clears them, so nothing is applied twice.
 
 ## Writing on the sheet
 
-The sheet is Inbox, Next Actions, Delegated and Tickler, then a read-only
+The sheet is Inbox, Next Actions, Delegated and Tickler, then a
 Projects summary, one page per project, and a New Projects page.
 
 - **Tick a gutter box** to act on a row; one box per row (if several are
@@ -150,6 +150,11 @@ Projects summary, one page per project, and a New Projects page.
   on the sheet, so a step ticked on the same page lands before the page
   moves. ✦ AI on it hands the project to the agent (`rename_project`,
   `set_project_goal`, `archive_project`, `star_project`, `unstar_project`).
+- **The Projects summary** lists every project with the same ✓ Finish,
+  ★ Star / ☆ Unstar and ✦ AI boxes beside it (`P01-SM`), so a project can be
+  finished, starred or handed to the agent without turning to its page;
+  renaming and re-goaling stay on the page. Ticked on both, the summary and
+  the page are applied once.
 - **Starred projects** (`starred: true` in the page's front matter, FORMAT.md
   §6) print first, with a ★, and every page of the sheet carries a hotbar
   under its header linking straight to each one.

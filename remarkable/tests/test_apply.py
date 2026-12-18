@@ -19,7 +19,8 @@ def _tasks_doc(vault) -> dict:
     """What remarkable_gtd.common.embedded.tasks_document would embed: every
     printed row keyed by its sheet id, including the Inbox's blank capture
     rows (CP-*), the New Projects page's blank rows (NP-*), each project's
-    open items (P01-02), its project row (P01-PJ) and its add-an-action
+    open items (P01-02), its project row (P01-PJ), its row on the projects summary (P01-SM)
+    and its add-an-action
     lines (P01-C1)."""
     t = build_tasks(vault, TODAY)
     out = {}
@@ -43,6 +44,8 @@ def _tasks_doc(vault) -> dict:
         ref = f"P{pi:02d}"
         out[f"{ref}-PJ"] = {"act": proj["name"], "bucket": "projhead", "proj": proj["name"], "goal": proj["goal"],
                             "starred": proj["starred"]}
+        # its row on the projects summary: the same project row, no slots
+        out[f"{ref}-SM"] = {**out[f"{ref}-PJ"]}
         for pos, item in enumerate(proj["items"], 1):
             if item["done"]:
                 continue  # printed struck through, no boxes
@@ -662,6 +665,56 @@ def test_ai_can_star_and_unstar(vault_root):
     apply_decisions(vault, TODAY, page, doc)
     save_vault(vault)
     assert not _text(vault_root, "Project details/Wedding 2026.md").startswith("---")
+
+
+def _summary_page(*rows):
+    return _decisions(_page("GTD|projects|2026-09-15", list(rows), bucket="projects"))
+
+
+def test_summary_row_finishes_and_stars_a_project(vault_root):
+    vault = load_vault(vault_root)
+    doc = _tasks_doc(vault)
+    assert doc["tasks"]["P02-SM"]["bucket"] == "projhead"
+    report = apply_decisions(vault, TODAY, _summary_page(_d("P02-SM", star=True)), doc)
+    save_vault(vault)
+    assert _text(vault_root, "Project details/Wedding 2026.md").startswith("---\nstarred: true\n---\n")
+    assert report.applied == ["P02-SM project 'Wedding 2026': Starred \"Wedding 2026\""] and not report.warnings
+
+    vault = load_vault(vault_root)
+    doc = _tasks_doc(vault)
+    ref = next(k[:3] for k, v in doc["tasks"].items() if k.endswith("-SM") and v["proj"] == "Wedding 2026")
+    report = apply_decisions(vault, TODAY, _summary_page(_d(f"{ref}-SM", "done")), doc)
+    save_vault(vault)
+    assert (vault_root / "Project details" / "Done" / "Wedding 2026.md").exists()
+    assert len(report.applied) == 1 and not report.warnings
+
+
+def test_ai_on_a_summary_row_uses_project_ops(vault_root):
+    vault = load_vault(vault_root)
+    doc = _tasks_doc(vault)
+    report = apply_decisions(vault, TODAY, _summary_page(_ai_d("P02-SM", _op("complete"))), doc)
+    save_vault(vault)
+    assert (vault_root / "Project details" / "Done" / "Wedding 2026.md").exists()
+    assert len(report.applied) == 1 and not report.warnings
+
+
+def test_project_finished_on_summary_and_page_is_applied_once(vault_root):
+    """✓ Finish on both the summary row and the project row, with a new goal
+    on the page: one archive, the goal set first, a note, no warning."""
+    vault = load_vault(vault_root)
+    doc = _tasks_doc(vault)
+    sheet = _decisions(
+        _page("GTD|projects|2026-09-15", [_d("P02-SM", "done", star=True)], bucket="projects"),
+        _page(WEDDING, [_d("P02-PJ", "done", fields=_slots(goal="Married"))], bucket="project"),
+    )
+    report = apply_decisions(vault, TODAY, sheet, doc)
+    save_vault(vault)
+    done = _text(vault_root, "Project details/Done/Wedding 2026.md")
+    assert "Married" in done and done.startswith("---\nstarred: true\n---\n")
+    assert not report.warnings
+    assert [a.split(":")[1].split(" — ")[0].strip() for a in report.applied] == [
+        "Starred \"Wedding 2026\"", "new goal", "finished"]
+    assert any("applied once" in n for n in report.notes)
 
 
 def test_ai_move_of_a_project_step_keeps_it_on_the_page(vault_root):
