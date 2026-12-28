@@ -69,7 +69,26 @@ permissions:
   contents: write
 
 jobs:
+  # A vault with no device (gtd-template itself) has no token: skip rather than
+  # fail, as the GitLab job does. `secrets` is not available in a job's `if`.
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      device: ${{ steps.check.outputs.device }}
+    steps:
+      - id: check
+        env:
+          RMAPI_DEVICE_TOKEN: ${{ secrets.RMAPI_DEVICE_TOKEN }}
+        run: |
+          if [ -n "$RMAPI_DEVICE_TOKEN" ]; then
+            echo "device=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::RMAPI_DEVICE_TOKEN is not set, skipping the reMarkable round-trip."
+          fi
+
   remarkable:
+    needs: gate
+    if: needs.gate.outputs.device == 'true'
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright/python:v1.56.0-noble
     concurrency:
@@ -160,8 +179,8 @@ jobs:
   # below sees only what reference-sync wrote. Same concurrency group: two runs
   # reading the same device copies would apply the same ink twice.
   reference:
-    needs: remarkable
-    if: ${{ !cancelled() }}
+    needs: [gate, remarkable]
+    if: ${{ !cancelled() && needs.gate.outputs.device == 'true' }}
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright/python:v1.56.0-noble
     concurrency:
